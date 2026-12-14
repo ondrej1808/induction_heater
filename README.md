@@ -32,7 +32,7 @@ The half-bridge drives the tank through the matching transformer. A shunt in the
 LM393 comparator; its edges give the phase of the current relative to the bridge voltage.
 
 - **Phase detector** – a PIO state machine (`phase_timer`) timestamps the comparator edge against
-  the PWM period with 8 ns resolution.
+  the PWM period with 16 ns resolution (2 clock cycles at 125 MHz).
 - **Loop filter** – a PI controller (kp 40, ki 4) on core 1 runs every 1 ms and turns the phase error
   θ − 40° into a frequency correction.
 - **Oscillator (VCO)** – a second PIO program (`hb_pwm`) generates the complementary gate signals
