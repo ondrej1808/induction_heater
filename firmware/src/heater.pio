@@ -1,0 +1,68 @@
+; =============================================================================
+; heater.pio - half-bridge PWM generator with dead-time + phase timer
+; Target: RP2040 (Pico), both SMs must live in the same PIO block
+; (they share IRQ flag 4).
+; =============================================================================
+
+; -----------------------------------------------------------------------------
+; hb_pwm - complementary half-bridge drive with dead-time and adjustable duty.
+; Side-set pin 0 = HS gate, side-set pin 1 = LS gate.
+; TX word: bits [11:0] = NH (HS on loop), [23:12] = NL (LS on loop), [31:24] = D (dead loop).
+; Exact timing in SM cycles (clkdiv = 1):
+;   dead1 = D+7, HS on = NH+3, dead2 = D+7, LS on = NL+3
+;   period = NH + NL + 2D + 20
+; A new word is taken once per period (pull noblock); without a new word the
+; last one (kept in X) is reused. IRQ 4 is raised at HS turn-on.
+; -----------------------------------------------------------------------------
+.program hb_pwm
+.side_set 2
+.wrap_target
+    pull noblock        side 0b00   ; new config or X
+    mov x, osr          side 0b00   ; keep a copy for the next noblock pull
+    out y, 12           side 0b00   ; y = NH
+    mov isr, y          side 0b00   ; isr = NH (scratch)
+    out null, 12        side 0b00   ; skip NL
+    out y, 8            side 0b00   ; y = D
+dead1:
+    jmp y-- dead1       side 0b00
+    mov y, isr          side 0b01   ; HS on
+    irq set 4           side 0b01   ; phase reference for phase_timer
+hs_on:
+    jmp y-- hs_on       side 0b01
+    mov osr, x          side 0b00   ; reload word
+    out null, 12        side 0b00
+    out y, 12           side 0b00   ; y = NL
+    mov isr, y          side 0b00
+    out y, 8            side 0b00 [1] ; y = D
+dead2:
+    jmp y-- dead2       side 0b00
+    mov y, isr          side 0b10   ; LS on
+    nop                 side 0b10
+ls_on:
+    jmp y-- ls_on       side 0b10
+.wrap
+
+; -----------------------------------------------------------------------------
+; phase_timer - time from HS turn-on (IRQ 4) to the next rising edge of the
+; comparator output (JMP pin). X counts down from 0xFFFFFFFF, 2 cycles per
+; decrement. Result pushed = X; elapsed cycles ~= 2*(~X) + 3.
+; If the comparator is already high at HS turn-on, it first waits (counting)
+; for the low level, so the measured edge is always the NEXT rising edge.
+; -----------------------------------------------------------------------------
+.program phase_timer
+.wrap_target
+    wait 1 irq 4                    ; HS turn-on (auto-clears flag)
+    mov x, ~null
+    jmp pin hi                      ; comparator high -> wait for low first
+lo:
+    jmp pin done                    ; rising edge found
+    jmp x-- lo
+hi:
+    jmp pin hi_dec
+    jmp lo
+hi_dec:
+    jmp x-- hi
+done:
+    mov isr, x
+    push noblock
+.wrap

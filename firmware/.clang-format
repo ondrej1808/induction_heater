@@ -1,0 +1,19 @@
+# Firmware code style: Allman braces (every { on its own line), 4-space indent,
+# existing line breaks kept (ColumnLimit 0), includes not reordered.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 0
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Never
+AllowShortIfStatementsOnASingleLine: Never
+InsertBraces: true   # MISRA C:2012 Rule 15.6
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortEnumsOnASingleLine: true
+SortIncludes: false
+PointerAlignment: Right
+IndentCaseLabels: true
+AlignTrailingComments: true
+SpacesBeforeTrailingComments: 1
+AlignConsecutiveMacros: true

@@ -1,0 +1,1 @@
+(sym_lib_table (version 7) (lib (name "ih") (type "KiCad") (uri "${KIPRJMOD}/ih.kicad_sym") (options "") (descr "induction heater project symbols")))

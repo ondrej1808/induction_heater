@@ -1,0 +1,9 @@
+*.lck
+_autosave-*
+*-backups/
+__pycache__/
+.history/
+*.log
+*.aux
+*.out
+*.toc

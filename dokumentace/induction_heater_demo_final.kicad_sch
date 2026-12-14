@@ -1,0 +1,663 @@
+(kicad_sch
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "211c1b32-a376-41db-96d2-5a3b12732a9b")
+	(paper "A4")
+	(title_block
+		(title "Induction heater FINAL_DEMO - block diagram")
+		(date "2026-12-13")
+		(rev "FINAL_DEMO")
+		(company "Induction heater DEMO")
+	)
+	(lib_symbols)
+	(text "PLL-controlled half-bridge induction heater. Variac -> MOT 1:1 -> bridge -> 4x 330u -> IGBT half-bridge\n(IGW25N120H3) -> ETD44 28:10 -> parallel LC tank 4.4 uF || ~1 uH. Phase of the bridge current is sensed on\nR16 under the bottom divider caps, squared by an LM393 and timed by the Pico PIO; the PI loop holds theta.\nESP32 = Wi-Fi SCPI bridge (galvanic isolation for the notebook).  Sheets: 2 Control, 3 Driver, 4 Power,\n5 Tank, 6 Phase sense."
+		(exclude_from_sim no)
+		(at 15.24 119.38 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left top)
+		)
+		(uuid "5574e333-2421-41d1-b135-671f7ceaeb08")
+	)
+	(text "INDUCTION HEATER - FINAL_DEMO (as built, 2026-12-13)"
+		(exclude_from_sim no)
+		(at 15.24 12.7 0)
+		(effects
+			(font
+				(size 2.5 2.5)
+			)
+			(justify left top)
+		)
+		(uuid "ca706aad-e2f2-4c1d-8660-29b81bcb4a7d")
+	)
+	(junction
+		(at 152.4 91.44)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "014fe5ee-ab0e-4eae-a1f8-d247ab78c38e")
+	)
+	(wire
+		(pts
+			(xy 91.44 76.2) (xy 152.4 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "124cb67b-0f6a-4da6-ac33-4939d473c26f")
+	)
+	(wire
+		(pts
+			(xy 60.96 40.64) (xy 96.52 40.64)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "1838ec50-b3d3-4608-8feb-437ea209fc4e")
+	)
+	(wire
+		(pts
+			(xy 60.96 43.18) (xy 96.52 43.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "347210e6-54be-4eb8-b726-338b1f3e7f13")
+	)
+	(wire
+		(pts
+			(xy 152.4 76.2) (xy 152.4 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5b24e40f-7669-4535-8db4-5a5b29a2836f")
+	)
+	(wire
+		(pts
+			(xy 91.44 48.26) (xy 96.52 48.26)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "62ed3068-8801-425b-9d1e-8b5965a0cab7")
+	)
+	(wire
+		(pts
+			(xy 152.4 91.44) (xy 142.24 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8a929394-74fb-494a-b33d-447cb2706f7b")
+	)
+	(wire
+		(pts
+			(xy 76.2 48.26) (xy 60.96 48.26)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8c15891e-dda3-41c9-9ff9-313ac8d15c3a")
+	)
+	(wire
+		(pts
+			(xy 76.2 91.44) (xy 76.2 48.26)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9608aa08-738d-4f89-850d-25c3f5198cbb")
+	)
+	(wire
+		(pts
+			(xy 96.52 91.44) (xy 76.2 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "af0e5021-011a-472f-a9a7-94b23233d8ec")
+	)
+	(wire
+		(pts
+			(xy 142.24 40.64) (xy 177.8 40.64)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b0ee7be1-14cf-4be6-869b-3ff7340492bc")
+	)
+	(wire
+		(pts
+			(xy 223.52 40.64) (xy 248.92 40.64)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bee32831-b669-454b-8130-6c7c1a2367c9")
+	)
+	(wire
+		(pts
+			(xy 142.24 43.18) (xy 177.8 43.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bfa9b7ea-4eb9-4d0b-b65e-10831b73addc")
+	)
+	(wire
+		(pts
+			(xy 223.52 48.26) (xy 231.14 48.26)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c53043b7-3f76-4e7e-bd7c-4539541fdcbf")
+	)
+	(wire
+		(pts
+			(xy 152.4 111.76) (xy 152.4 91.44)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c9482129-e746-4027-9ae6-52d3f9fc3171")
+	)
+	(wire
+		(pts
+			(xy 91.44 48.26) (xy 91.44 76.2)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d0c3fc19-f7d9-430a-b03e-c218b9da9281")
+	)
+	(wire
+		(pts
+			(xy 231.14 111.76) (xy 152.4 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d9f133c9-1791-48e7-aed8-e83e2b239235")
+	)
+	(wire
+		(pts
+			(xy 223.52 43.18) (xy 248.92 43.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "dc1f19d4-9e02-4495-814c-1422b25922ad")
+	)
+	(wire
+		(pts
+			(xy 142.24 45.72) (xy 177.8 45.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "e88e7469-880a-4640-9bb3-b6e92e10863b")
+	)
+	(wire
+		(pts
+			(xy 231.14 48.26) (xy 231.14 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "edbc92ec-d64f-4d5e-9981-5acf2a7cda7c")
+	)
+	(sheet
+		(at 96.52 35.56)
+		(size 45.72 20.32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 255 255 225 1)
+		)
+		(uuid "494b4e73-de44-449e-bef4-66289df47299")
+		(property "Sheetname" "Gate driver"
+			(at 96.52 34.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5 1.5)
+					(bold yes)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "driver.kicad_sch"
+			(at 96.52 56.48 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "HIN" input
+			(at 96.52 40.64 180)
+			(uuid "d7eb21ce-ac42-4fe8-ace2-f45226b8c344")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "LIN" input
+			(at 96.52 43.18 180)
+			(uuid "83be7cad-67b9-4e3e-942f-f16a48fb3f31")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SHUNT" input
+			(at 96.52 48.26 180)
+			(uuid "cca92f39-8da8-4b79-a1c1-0f6b6bf7239c")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "HO" output
+			(at 142.24 40.64 0)
+			(uuid "6b8a886d-ba34-4284-9106-3aca70dc4a9d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "LO" output
+			(at 142.24 43.18 0)
+			(uuid "1adb7a11-ab4c-4e45-9632-d84c49213d55")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "VS" bidirectional
+			(at 142.24 45.72 0)
+			(uuid "5ccdf0e9-c0c0-47b2-aff1-f82f6936118e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(instances
+			(project "induction_heater_demo_final"
+				(path "/211c1b32-a376-41db-96d2-5a3b12732a9b"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 96.52 86.36)
+		(size 45.72 15.24)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 255 255 225 1)
+		)
+		(uuid "59aa01d7-5157-4d77-8b44-6101dcdf6125")
+		(property "Sheetname" "Phase sense"
+			(at 96.52 85.66 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5 1.5)
+					(bold yes)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "phase.kicad_sch"
+			(at 96.52 102.2 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "PHASE" output
+			(at 96.52 91.44 180)
+			(uuid "062884cb-9146-431b-8aa9-f2ac252b07a6")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SHUNT" input
+			(at 142.24 91.44 0)
+			(uuid "a42ec6ac-0665-4365-8179-c48fabaa5d0c")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(instances
+			(project "induction_heater_demo_final"
+				(path "/211c1b32-a376-41db-96d2-5a3b12732a9b"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 248.92 35.56)
+		(size 35.56 15.24)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 255 255 225 1)
+		)
+		(uuid "63d8fcea-c8cc-45e3-ae2d-e23bc926f9af")
+		(property "Sheetname" "Transformer + tank"
+			(at 248.92 34.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5 1.5)
+					(bold yes)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "tank.kicad_sch"
+			(at 248.92 51.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "VS" input
+			(at 248.92 40.64 180)
+			(uuid "9c986534-007f-4dd1-b2ce-399987c16dbf")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "VSC" input
+			(at 248.92 43.18 180)
+			(uuid "9e2bd6a0-c6df-4779-a452-0269a1339d35")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "induction_heater_demo_final"
+				(path "/211c1b32-a376-41db-96d2-5a3b12732a9b"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 15.24 35.56)
+		(size 45.72 20.32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 255 255 225 1)
+		)
+		(uuid "bd46b06f-dd18-4628-8045-0e7b9f5a4647")
+		(property "Sheetname" "Control"
+			(at 15.24 34.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5 1.5)
+					(bold yes)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "control.kicad_sch"
+			(at 15.24 56.48 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "HIN" output
+			(at 60.96 40.64 0)
+			(uuid "7aa26772-c34a-4fee-b6eb-60b6f260b76a")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "LIN" output
+			(at 60.96 43.18 0)
+			(uuid "70cd5401-a0e3-4be1-89cb-4e8f30d86fbb")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "PHASE" input
+			(at 60.96 48.26 0)
+			(uuid "9fff0ed9-d31f-42f0-afd8-7d3772651276")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(instances
+			(project "induction_heater_demo_final"
+				(path "/211c1b32-a376-41db-96d2-5a3b12732a9b"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 177.8 35.56)
+		(size 45.72 20.32)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 255 255 225 1)
+		)
+		(uuid "c3b95413-dfb2-4c72-b351-9e2e6f2f904a")
+		(property "Sheetname" "Power stage"
+			(at 177.8 34.86 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.5 1.5)
+					(bold yes)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "power.kicad_sch"
+			(at 177.8 56.48 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "HO" input
+			(at 177.8 40.64 180)
+			(uuid "4fbe9d3d-37f5-431a-8de9-f087b1c80017")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "LO" input
+			(at 177.8 43.18 180)
+			(uuid "bc7d4b0b-7263-48d2-b036-a80b3b9e2b49")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "VS" output
+			(at 177.8 45.72 180)
+			(uuid "c73db00f-c12d-454d-b8a5-29d032a00c98")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "VS" output
+			(at 223.52 40.64 0)
+			(uuid "05b1c424-0905-4380-b8d6-b00aac6ea80d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "VSC" output
+			(at 223.52 43.18 0)
+			(uuid "49709ee6-01e4-482c-9a8a-e7b07ee260af")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(pin "SHUNT" output
+			(at 223.52 48.26 0)
+			(uuid "18ae5f9e-608e-42cc-aa9f-95121638b69b")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(instances
+			(project "induction_heater_demo_final"
+				(path "/211c1b32-a376-41db-96d2-5a3b12732a9b"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)

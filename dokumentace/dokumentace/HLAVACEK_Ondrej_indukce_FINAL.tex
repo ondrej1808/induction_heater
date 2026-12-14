@@ -1,0 +1,579 @@
+% Dokumentace FINAL DEMO indukčního ohřevu s PLL řízením -- šablona ohdoc.cls (XeLaTeX)
+\documentclass{ohdoc}
+\usepackage{tikz,amsmath}
+\usetikzlibrary{positioning,calc,fit,backgrounds,babel}
+\doclogo{logo_OH_blue.pdf}
+\doctitle{Indukční ohřev s fázovým závěsem řízený Raspberry Pi Pico}
+\docshort{Indukční ohřev s PLL -- FINAL DEMO}
+\docsubtitle{Technická dokumentace semestrálního projektu z předmětu AMP, 2026}
+\docnote{FINAL DEMO: IGBT polomůstek, transformátor ETD44, regulace výkonu a detekce vsázky}
+\docauthor{Ondřej Hlaváček}
+\docnumber{OH-IH-002}
+\docversion{1.0}
+\docdate{13.~12.~2026}
+
+\begin{document}
+\makedoctitle
+
+\section{Úvod a cíl práce}
+Výsledkem práce je funkční indukční ohřívač kovové tyče s IGBT polomůstkem, který automaticky drží rezonanci pomocí \textbf{fázového závěsu (PLL)} realizovaného v mikrokontroléru Raspberry Pi Pico. Verze FINAL DEMO sama pozná, zda je v cívce vložená tyč, reguluje výkon a dá se ovládat dotykovým displejem, tlačítky i přes Wi-Fi.
+
+Cíle práce:
+\begin{itemize}
+\item navrhnout a postavit silový měnič (polomůstek s IGBT) napájející paralelní rezonanční obvod přes transformátor,
+\item měřit fázový posun mezi napětím a proudem a podle něj řídit spínací frekvenci,
+\item regulovat výkon bez ztráty rezonance,
+\item detekovat přítomnost vsázky (tyče) a bez ní neohřívat,
+\item zajistit ochrany (ztráta signálu, kapacitní režim, vyjmutí vsázky, ztráta komunikace),
+\item umožnit dálkové ovládání a měření z notebooku s galvanickým oddělením (Wi-Fi).
+\end{itemize}
+
+\section{Technické parametry}
+\begin{table}[H]\centering\small
+\begin{tabularx}{0.88\linewidth}{@{}lX@{}}\toprule
+Napětí sběrnice v demu & 57\,V naprázdno, 44\,V při zátěži\\
+Pracovní frekvence & 78--80\,kHz\\
+Žádaná fáze $\theta$ & 40° (induktivní režim)\\
+Spínací prvky & 2$\times$ IGW25N120H3, 1200\,V / 25\,A\\
+Budič & Infineon 2EDL, bootstrap 2$\times$ 1N5819\\
+Transformátor & ETD44, převod 28:10\\
+Rezonanční obvod & 4,4\,µF $\parallel$ ${\approx}1$\,µH\\
+Regulace výkonu & PDM, okno 20\,ms, 10--100\,\%\\
+Detekce tyče & práh 78,5\,kHz, hystereze 300\,Hz\\
+Řízení & Raspberry Pi Pico (RP2040), ESP32 jako Wi-Fi most\\
+Ovládání & dotykový displej ILI9341, 4 tlačítka, SCPI přes Wi-Fi (TCP 5025)\\\bottomrule
+\end{tabularx}
+\caption{Hlavní parametry FINAL DEMO}
+\end{table}
+
+\section{Princip indukčního ohřevu a rezonančního obvodu}
+Střídavý proud v cívce vytváří proměnné magnetické pole, které ve vodivé tyči indukuje vířivé proudy; u oceli se přidávají hysterezní ztráty. Tyč se tak ohřívá zevnitř, bez dotyku s cívkou.
+
+Cívka (${\approx}1$\,µH) tvoří s kondenzátory 4,4\,µF paralelní rezonanční obvod (tank) s rezonančním kmitočtem
+\[ f_0 = \frac{1}{2\pi\sqrt{LC}}. \]
+V rezonanci obíhá v tanku velký jalový proud (přibližně 100\,A špičkově při 325\,V na sběrnici), zatímco ze zdroje se odebírá jen činný výkon předaný do vsázky. Měřením doběhu (ring-down) bylo zjištěno:
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+Stav & $f_0$ & Činitel jakosti $Q$\\\midrule
+prázdná cívka & 77,4\,kHz & ${\approx}18$\\
+s ocelovou tyčí & 74,8\,kHz & ${\approx}4{,}4$\\\bottomrule
+\end{tabular}
+\caption{Parametry rezonančního obvodu}
+\end{table}
+
+Vložená tyč obvod silně tlumí (nízké $Q$) a posouvá rezonanci. Proto nestačí pevná frekvence: řízení musí rezonanci průběžně sledovat. Měnič pracuje mírně nad rezonancí (induktivní režim), kde se tranzistory zapínají při nulovém napětí (ZVS) a spínací ztráty jsou malé; pod rezonancí (kapacitní režim) by hrozilo zničení IGBT.
+
+\section{Blokové schéma}
+Pico generuje řídicí signály HIN/LIN pro budič, ten spíná IGBT polomůstek napájený ze zdroje DC a polomůstek budí přes transformátor rezonanční tank. Proud primáru se měří na bočníku R16, komparátor LM393 z něj dělá signál PHASE a Pico podle něj upravuje frekvenci. ESP32 propojuje Pico s notebookem přes Wi-Fi.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=12mm,text width=36mm,fill=#1},
+  blk/.default=white, ar/.style={-latex,thick}, lb/.style={font=\scriptsize,align=center}]
+\node[blk=gray!12] (nb)  at (0,0)      {\textbf{Notebook}\\SCPI přes TCP 5025};
+\node[blk=gray!12] (esp) at (5,0)      {\textbf{ESP32 MiniKit}\\most Wi-Fi $\leftrightarrow$ UART};
+\node[blk=blue!10] (pico) at (5,-2.2)  {\textbf{Raspberry Pi Pico}\\PLL, PDM, displej, tlačítka};
+\node[blk=gray!12] (drv) at (10,-2.2)  {\textbf{Budič 2EDL}\\HIN/LIN $\rightarrow$ hradla IGBT};
+\node[blk=gray!12] (ph)  at (5,-4.4)   {\textbf{Snímání fáze}\\LM393 $\rightarrow$ PHASE (GP4)};
+\node[blk=gray!12] (pwr) at (10,-4.4)  {\textbf{Polomůstek IGBT}\\2$\times$ IGW25N120H3, bočník R16};
+\node[blk=gray!12] (sup) at (5,-6.6)   {\textbf{Zdroj DC}\\57\,V naprázdno};
+\node[blk=gray!12] (tank) at (10,-6.6) {\textbf{Trafo + tank}\\ETD44 28:10, 4,4\,µF $\parallel$ 1\,µH};
+\draw[ar,latex-latex] (nb)--node[above,lb]{Wi-Fi}(esp);
+\draw[ar,latex-latex] (esp)--node[right,lb]{UART}(pico);
+\draw[ar] (pico)--node[above,lb]{HIN/LIN}(drv);
+\draw[ar] (drv)--(pwr);
+\draw[ar] (pwr)--(tank);
+\draw[ar] ($(pwr.west)+(0,0.2)$)--node[above,lb]{proud}($(ph.east)+(0,0.2)$);
+\draw[ar] (ph)--(pico);
+\draw[ar] (sup.east)-|($(sup.east)!0.5!(tank.west)$)|-($(pwr.west)+(0,-0.2)$);
+\end{tikzpicture}
+\caption{Blokové schéma FINAL DEMO}\label{fig:blok}
+\end{figure}
+
+Podrobná schémata všech bloků jsou v příloze~\ref{app:sch}.
+
+\section{Hardware}
+\subsection{Silová část}
+\textbf{Napájení.} Stejnosměrná sběrnice (+HV) je filtrována elektrolyty 4$\times$ 330\,µF a fóliovým kondenzátorem 100\,nF; čtyři rezistory 220\,k$\Omega$ v sérii slouží jako vybíjecí (bleeder).
+
+\textbf{Polomůstek.} Dva tranzistory IGBT IGW25N120H3 spínají střídavě sběrnici na výstup VS. Antiparalelní diody HUR10120 vedou proud v mrtvém čase, RC snubbery (2,2\,nF / 1\,kV + 10\,$\Omega$ / 3\,W) tlumí překmity. Zenerovy diody BZV55C16 omezují napětí gate--emitor; hradlové rezistory nejsou osazeny.
+
+\textbf{Kapacitní dělič a bočník.} Druhou stranu primáru drží na polovině napětí dělič 2$\times$ (2,2\,µF $\parallel$ 2,2\,µF) / 630\,V. Spodní větev děliče se vrací na zem přes bočník R16 = 80\,m$\Omega$; napětí na něm odpovídá polovině proudu primáru a slouží k měření fáze.
+
+\subsection{Budič}
+Integrovaný polomůstkový budič Infineon 2EDL (bootstrap, napájení +15\,V) převádí signály HIN/LIN z Pica na hradla. Bootstrap obvod tvoří dvě Schottkyho diody 1N5819. Kondenzátory C4 (4,7\,µF) a C6 (100\,nF) na desce budiče nejsou osazeny.
+
+\subsection{Transformátor a rezonanční obvod}
+Feritový transformátor ETD44 s převodem 28:10 snižuje napětí a zvyšuje proud do pracovní cívky. Sekundár napájí paralelní tank 2$\times$ 2,2\,µF MKP $\parallel$ ${\approx}1$\,µH; ztráty ve vsázce jsou ve schématu znázorněny rezistorem R20. Naměřený výkon odpovídá přibližně $P \approx 0{,}0066\cdot U^2$ ($U$ = napětí sběrnice).
+
+\subsection{Snímání fáze a řídicí elektronika}
+\textbf{Snímání fáze.} Napětí z bočníku R16 tvaruje komparátor LM393 na obdélníkový signál PHASE (logika 3,3\,V), který vede na vstup GP4 Pica. Hrana komparátoru odpovídá průchodu proudu primáru nulou.
+
+\textbf{Raspberry Pi Pico (RP2040).} Jádro řízení. Jeden stavový automat PIO generuje komplementární PWM pro HIN/LIN s nastavitelnou frekvencí a mrtvým časem. Druhý stavový automat PIO měří v každé periodě čas od hrany PWM k hraně PHASE s rozlišením jednoho taktu. Z toho firmware počítá fázový posun $\theta$ mezi napětím můstku a proudem.
+
+\textbf{Napájení logiky.} Stabilizátor 7805 vyrábí z +15\,V napětí +5\,V pro ESP32, LM393 a vstup VSYS Pica (přímo, bez ochranné diody). Pico proto smí být připojeno přes USB jen při vypnutém napájení +15\,V.
+
+\textbf{Displej a tlačítka.} 2,4'' dotykový displej ILI9341 s 8bitovou paralelní sběrnicí (GP6--GP13 přes PIO); řídicí signály RS/WR/CS sdílí analogové vstupy GP26--GP28 kvůli odporové dotykové vrstvě. Tlačítka START, STOP, LESS a MORE jsou zapojena proti zemi s interními pull-upy.
+
+\textbf{ESP32 MiniKit.} Wi-Fi most: UART0 Pica (GP0/GP1, 115\,200\,Bd) je propojen s UART2 modulu ESP32 (IO16/IO17). ESP32 vystavuje příkazový port TCP 5025 (heater.local). Notebook tak ovládá ohřívač bez galvanického spojení se silovou částí.
+
+\section{Firmware}
+Firmware je napsaný v jazyce C nad Raspberry Pi Pico SDK a překládá se nástrojem CMake. Obsahuje osm modulů v jazyce C a dva programy pro programovatelné vstupy/výstupy (PIO). Samostatný firmware pro ESP32 (Arduino, PlatformIO) tvoří Wi-Fi most. Tato kapitola popisuje jednotlivé moduly v pořadí od nejnižší vrstvy po uživatelské rozhraní.
+
+\subsection{Přehled modulů a rozdělení na jádra}
+RP2040 má dvě jádra Cortex-M0+. Jádro~1 vykonává pouze regulaci v reálném čase, jádro~0 vše ostatní. Pomalé operace (kreslení na displej, zápis do flash, výpis na USB) tak nikdy nezdrží regulační smyčku.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}llrX@{}}\toprule
+Modul & Jádro & Řádků & Úloha\\\midrule
+\texttt{heater.pio} & PIO0 & 68 & generátor PWM polomůstku s mrtvým časem, měření času hrany fáze\\
+\texttt{heater\_ctrl.c/.h} & 1 & 576 & stavový automat, PLL, PDM, detekce tyče, ochrany\\
+\texttt{main.c} & 0 & 46 & inicializace, spuštění jádra 1, hlavní smyčka 15\,ms\\
+\texttt{buttons.c/.h} & 0 & 88 & tlačítka START, STOP, LESS, MORE\\
+\texttt{ui.c/.h} & 0 & 450 & obrazovky dotykového displeje (kap.~\ref{sec:ui})\\
+\texttt{lcd.c/.h}, \texttt{lcd.pio} & 0 / PIO1 & 300 & ovladač ILI9341 po 8bitové sběrnici, text 8$\times$16\\
+\texttt{touch.c/.h} & 0 & 188 & odporový dotyk na sdílených pinech, kalibrace ve flash\\
+\texttt{scpi.c/.h} & 0 & 192 & parser příkazů SCPI (USB i UART)\\
+\texttt{debug.c/.h} & 0 & 260 & servisní konzole na USB\\
+\texttt{board\_pins.h}, \texttt{font8x16.h} & -- & 136 & mapa pinů, bitmapové písmo\\
+ESP32 \texttt{main.cpp} & ESP32 & 136 & most TCP 5025 $\leftrightarrow$ UART\\\bottomrule
+\end{tabularx}
+\caption{Moduly firmwaru}
+\end{table}
+
+Obrázek~\ref{fig:fwblok} ukazuje celý firmware jako blokové schéma: vlevo vstupy, uprostřed obě jádra, vpravo periferie. Plné šipky jsou volání funkcí nebo tok dat, čárkované šipky sdílené proměnné mezi jádry chráněné spinlockem.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[font=\scriptsize,
+  m/.style={draw,rounded corners=2pt,fill=white,align=center,minimum width=2.4cm,minimum height=0.8cm},
+  hw/.style={draw,fill=gray!15,align=center,minimum width=2.4cm,minimum height=0.8cm},
+  sh/.style={draw,dashed,fill=yellow!15,align=center,minimum width=2.5cm,minimum height=0.75cm},
+  a/.style={-latex,thick}, d/.style={-latex,thick,dashed}]
+% --- core 0 ---
+\node[m] (main) at (1.6,0) {\texttt{main.c}\\hlavní smyčka 15\,ms};
+\node[m] (ui)    at (0,-1.4) {\texttt{ui.c}\\obrazovky};
+\node[m] (lcd)   at (0,-2.8) {\texttt{lcd.c}\\ILI9341, písmo};
+\node[m] (touch) at (0,-4.2) {\texttt{touch.c}\\dotyk, kalibrace};
+\node[m] (btn)   at (3.2,-1.4) {\texttt{buttons.c}\\tlačítka};
+\node[m] (dbg)   at (3.2,-2.8) {\texttt{debug.c}\\konzole};
+\node[m] (scpi)  at (3.2,-4.2) {\texttt{scpi.c}\\parser SCPI};
+\coordinate (c0r) at (5.0,-1.4);
+\begin{scope}[on background layer]
+\node[draw,thick,fill=blue!5,rounded corners,inner sep=7pt,fit=(main)(ui)(touch)(btn)(scpi)(c0r),label={[font=\small\bfseries]above:Jádro 0}] (c0) {};
+\end{scope}
+% --- shared variables ---
+\node[sh] (cmd)  at (7.0,-0.3) {\texttt{s\_cmd}\\povely START/STOP/\ldots};
+\node[sh] (cfg)  at (7.0,-1.6) {\texttt{s\_cfg}\\konfigurace};
+\node[sh] (kick) at (7.0,-2.9) {\texttt{s\_last\_kick\_ms}\\heartbeat};
+\node[sh] (st)   at (7.0,-4.2) {\texttt{s\_status}\\stav, $f$, $\theta$};
+\node[font=\small\bfseries,above=0.15cm of cmd] {spinlock};
+% --- core 1 ---
+\node[m] (tick) at (10.8,0)    {\texttt{heater\_core1\_entry}\\takt 1\,ms};
+\node[m] (sup)  at (10.8,-1.4) {\texttt{supervise}\\ochrany};
+\node[m] (fsm)  at (10.8,-2.8) {\texttt{state\_step}\\automat, PLL, PDM};
+\node[m] (out)  at (10.8,-4.2) {\texttt{guard\_and\_output}\\\texttt{pwm\_word}};
+\begin{scope}[on background layer]
+\node[draw,thick,fill=red!5,rounded corners,inner sep=7pt,fit=(tick)(out),label={[font=\small\bfseries]above:Jádro 1 (\texttt{heater\_ctrl.c})}] (c1) {};
+\end{scope}
+% --- peripherals ---
+\node[hw,minimum width=1.5cm] (pio1)  at (-0.45,-6.2)   {PIO1\\\texttt{lcd\_par8}};
+\node[hw] (disp)  at (0,-7.6)   {displej ILI9341\\+ dotyková fólie};
+\node[hw] (usb)   at (2.6,-7.6) {USB CDC\\(PC)};
+\node[hw] (esp)   at (5.3,-7.6) {ESP32 Wi-Fi\\TCP 5025 $\to$ UART};
+\node[hw] (keys)  at (7.9,-7.6) {tlačítka\\GPIO};
+\node[hw] (pio0)  at (10.8,-6.2) {PIO0\\\texttt{hb\_pwm}, \texttt{phase\_timer}};
+\node[hw] (bridge) at (10.8,-7.6) {budič 2EDL\\IGBT polomůstek};
+\node[hw] (cmp)   at (13.6,-7.6) {LM393\\fáze proudu};
+% --- core 0 arrows ---
+\draw[a] (main) -- (ui);
+\draw[a] (main) -- (btn);
+\draw[a] (ui) -- (lcd);
+\draw[a] (lcd) -- (touch);
+\draw[a] (dbg) -- (scpi);
+\draw[a] (lcd.west) -- ++(-0.35,0) |- (pio1.west);
+\draw[a] ([xshift=0.75cm]touch.south) -- node[right,align=left]{GPIO + ADC\\(bez PIO)} ([xshift=0.75cm]touch.south |- disp.north);
+\draw[a] (pio1) -- (pio1 |- disp.north);
+\draw[a] (usb.north) |- (1.6,-5.2) -- (1.6,-2.8) -- (dbg.west);
+\draw[a] (esp.north) |- (3.2,-6.6) -- (scpi.south);
+\draw[a] (keys.north) |- (4.8,-5.15) -- (4.8,-1.4) -- (btn.east);
+% --- shared ---
+\draw[d] (c0.east |- cmd) -- (cmd);  \draw[d] (cmd) -- (c1.west |- cmd);
+\draw[d] (c0.east |- cfg) -- (cfg);  \draw[d] (cfg) -- (c1.west |- cfg);
+\draw[d] (c0.east |- kick) -- (kick); \draw[d] (kick) -- (c1.west |- kick);
+\draw[d] (c1.west |- st) -- (st);    \draw[d] (st) -- (c0.east |- st);
+% --- core 1 arrows ---
+\draw[a] (tick) -- (sup);
+\draw[a] (sup) -- (fsm);
+\draw[a] (fsm) -- (out);
+\draw[a] (out) -- node[left]{slovo PWM} (pio0);
+\draw[a] (pio0) -- (bridge);
+\draw[a] (cmp.north) |- (pio0.east);
+\draw[a] (pio0.east) ++(0,0.2) -- ++(0.9,0) |- node[pos=0.25,right,align=left]{časy\\hran} (tick.east);
+\end{tikzpicture}
+\caption{Blokové schéma firmwaru}\label{fig:fwblok}
+\end{figure}
+
+Komunikace mezi jádry je minimální a výslovně chráněná. Jádro~0 předává jádru~1 povely (START, STOP, RESET, OPEN) jako bity \texttt{CMD\_START}, \texttt{CMD\_STOP}, \texttt{CMD\_RESET} a \texttt{CMD\_OPEN} ve sdílené proměnné \texttt{s\_cmd} (\texttt{static volatile uint32\_t} v \texttt{heater\_ctrl.c}); jádro~0 bit nastaví funkcí \texttt{cmd\_post()}, jádro~1 si na začátku každé milisekundy proměnnou přečte a vynuluje; zápis i vyzvednutí probíhá pod hardwarovým spinlockem, protože M0+ nemá atomické instrukce typu LDREX/STREX. Jádro~1 na konci každé milisekundy zkopíruje pod stejným zámkem celou strukturu stavu (\texttt{heater\_status\_t}), kterou si jádro~0 čte funkcí \texttt{heater\_get\_status()}. Konfigurace (\texttt{heater\_cfg\_t}) je sdílená přímo: jádro~0 mění vždy jen jednu 32bitovou položku, jejíž zápis je atomický, a jádro~1 si na začátku každého cyklu udělá kopii.
+
+\paragraph{Co je spinlock.} Spinlock (aktivně čekající zámek) je zámek, u kterého ten, kdo ho nedostane, neusíná, ale ve smyčce ho stále znovu zkouší získat (\emph{spin} = točit se). Hodí se tam, kde je kritická sekce velmi krátká a uspání a probuzení by trvalo déle než samotné čekání. Cortex-M0+ nemá atomické instrukce čti--změň--zapiš (LDREX/STREX), proto RP2040 obsahuje v periferii SIO 32 hardwarových spinlocků. Každý je jeden registr: \emph{čtení} se pokusí zámek vzít a vrátí nenulovou hodnotu, pokud byl volný (od té chvíle patří čtoucímu jádru), nebo 0, pokud je obsazený; \emph{zápis} libovolné hodnoty zámek uvolní. Arbitráž dělá hardware, takže i při současném přístupu obou jader v jednom taktu dostane zámek jen jedno. Pico SDK nabízí funkce \texttt{spin\_lock\_blocking()} a \texttt{spin\_unlock()}, které navíc po dobu držení zámku vypnou přerušení na daném jádře. Ve firmwaru je kritická sekce jen kopie několika bajtů (\texttt{s\_cmd}, struktura stavu), takže druhé jádro čeká nanejvýš jednotky mikrosekund.
+
+\subsection{Regulační smyčka -- fázový závěs (PLL)}\label{sec:pll}
+\paragraph{Je to opravdu PLL?} Klasický fázový závěs má tři bloky: \emph{fázový detektor} porovná fázi dvou signálů, \emph{smyčkový filtr} z rozdílu udělá řídicí veličinu a \emph{oscilátor řízený napětím} (VCO) podle ní mění frekvenci, dokud není fázový rozdíl roven požadované hodnotě. Přesně tyto tři bloky obsahuje i tento měnič, jen jsou digitální:
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule
+Blok PLL & Klasicky (např. CD4046) & V tomto projektu\\\midrule
+fázový detektor & hradlo XOR nebo fázový komparátor & PIO \texttt{phase\_timer}: čas od sepnutí HS do hrany komparátoru proudu, rozlišení 16\,ns\\
+smyčkový filtr & RC článek & regulátor PI v \texttt{heater\_ctrl.c}, krok 1\,ms\\
+VCO & oscilátor řízený napětím & PIO \texttt{hb\_pwm}: perioda zadaná číslem (číslicově řízený oscilátor, NCO), krok 8\,ns\\
+porovnávané signály & vstupní referenční signál a výstup VCO & napětí můstku (vlastní výstup NCO) a proud primárem (odezva tanku)\\\bottomrule
+\end{tabularx}
+\caption{Bloky fázového závěsu}
+\end{table}
+
+Rozdíl proti učebnicovému PLL je v tom, co se zavěšuje: smyčka nesleduje cizí vstupní signál, ale drží stálý fázový posun mezi \emph{vlastním} budicím napětím a proudem, který jím vyvolá rezonanční obvod. Fáze proudu závisí na tom, jak daleko je budicí frekvence od rezonance, takže udržením fáze smyčka automaticky sleduje rezonanci. Tak se fázový závěs v indukčních ohřívačích používá běžně a v tomto smyslu jde o skutečný (softwarový) PLL.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=6mm and 9mm,
+  b/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=11mm,text width=27mm,fill=#1},
+  b/.default=white, a/.style={-latex,thick}, l/.style={font=\scriptsize,align=center}]
+\node[b=orange!15] (nco) {\textbf{NCO}\\PIO \texttt{hb\_pwm}\\perioda $T$};
+\node[b=red!10,right=of nco] (hb) {\textbf{polomůstek}\\+ trafo 28:10};
+\node[b=red!10,right=of hb] (tank) {\textbf{tank}\\$L\!\parallel\!C$ + tyč};
+\node[b=green!12,below=12mm of tank] (cmp) {\textbf{bočník + LM393}\\hrana proudu};
+\node[b=green!12,left=of cmp] (pd) {\textbf{fázový detektor}\\PIO \texttt{phase\_timer}\\$\theta$ (průměr za 1\,ms)};
+\node[b=blue!10,left=of pd] (pi) {\textbf{regulátor PI}\\$e=\theta-\theta_{\mathrm{set}}$\\$f=f_{\mathrm{int}}-K_p e$};
+\draw[a] (nco) -- node[l,above]{HIN/LIN} (hb);
+\draw[a] (hb) -- node[l,above]{$u$} (tank);
+\draw[a] (tank) -- node[l,right]{$i$} (cmp);
+\draw[a] (cmp) -- node[l,above]{GP4} (pd);
+\draw[a] (pd) -- node[l,above]{$\theta$} (pi);
+\draw[a] (pi.north) -- node[l,left,xshift=-1mm]{$f$ $\rightarrow$\\slovo PWM} (nco.south);
+\draw[a,dashed] (nco.south east) ++(-3mm,0) -- ++(0,-6mm) -| node[l,pos=0.25,above]{IRQ\,4 (sepnutí HS)} (pd.north);
+\node[l,below=1mm of pi] {žádaná $\theta_{\mathrm{set}}=40^\circ$};
+\end{tikzpicture}
+\caption{Regulační smyčka fázového závěsu}
+\end{figure}
+
+\paragraph{Co se děje v jedné milisekundě.}
+\begin{enumerate}
+\item Během milisekundy proběhne asi 79 period. V každé PIO \texttt{hb\_pwm} při sepnutí horního tranzistoru nastaví IRQ\,4 a PIO \texttt{phase\_timer} od tohoto okamžiku počítá takty do náběžné hrany komparátoru proudu. Jádro~1 vzorky průběžně vybírá z FIFO, zahodí ty nad 120° (falešné hrany od harmonických) a ostatní sčítá. Průměr přes celou milisekundu je zároveň dolní propust, která potlačí šum jednotlivých hran.
+\item Z průměru se vypočte fáze $\theta$ proudu vůči základní harmonické napětí můstku, opravená o zpoždění komparátoru 580\,ns (vzorce v kap.~\ref{sec:heaterctrl}).
+\item Odchylka $e = \theta - \theta_{\mathrm{set}}$. Nad rezonancí proud za napětím zaostává víc, $e>0$ znamená „příliš daleko nad rezonancí“ a frekvence se má snížit; $e<0$ znamená blížení k rezonanci a frekvence se zvýší.
+\item Regulátor PI: integrátor $f_{\mathrm{int}} \leftarrow f_{\mathrm{int}} - K_i e$ ($K_i$ = 4\,Hz na stupeň a milisekundu) se omezí na 70--85\,kHz a výstup je $f = f_{\mathrm{int}} - K_p e$ ($K_p$ = 40\,Hz/°). Proporcionální složka reaguje okamžitě, integrační odstraní trvalou odchylku: v ustáleném stavu je $e = 0$, tedy $\theta = 40^\circ$ přesně.
+\item \texttt{pwm\_word()} převede $f$ na počty taktů ($T = 125\,\text{MHz}/f$, zaokrouhleno na 8\,ns, tj. kolem 79\,kHz asi 50\,Hz na takt) a slovo se vloží do FIFO \texttt{hb\_pwm}. PIO ho převezme na začátku další periody, takže změna frekvence nikdy nevytvoří zkrácený impulz.
+\end{enumerate}
+Ochrana proti kapacitnímu režimu běží v téže milisekundě za regulátorem: při $\theta<5^\circ$ frekvenci okamžitě zvedne o 5\,\% bez ohledu na PI.
+
+\paragraph{Proč 40° a ne 0°.} Přesně v rezonanci ($\theta = 0$) by spínání bylo na hraně kapacitního režimu, kde tranzistory spínají proti nabitému kondenzátoru a mohou se zničit. Žádaná hodnota 40° (po korekcích odpovídá asi 29° skutečného zpoždění proudu za napětím) drží měnič s rezervou v induktivním režimu se spínáním v nulovém napětí (ZVS) a výkon je přitom stále blízko maxima.
+
+\paragraph{Dynamika.} Při odchylce 10° posune proporcionální složka frekvenci okamžitě o 400\,Hz a integrační ji dál mění o 40\,Hz za každou milisekundu, dokud odchylka trvá. Zpoždění ve smyčce je nejvýše asi 2\,ms (průměrování 1\,ms a převzetí slova na konci periody). Konstanty $K_p$ a $K_i$ byly nastaveny experimentálně na zkušebním vzorku; stabilitu smyčky v celém rozsahu (prázdná cívka i tyč) jsem nepočítal ani systematicky neměřil, ověřena je jen funkcí při zkouškách z 13.\,12.\,2026 (kap.~\ref{sec:mereni}).
+
+\paragraph{Zachycení (lock-in).} Smyčka PI má stabilní bod na obou stranách rezonance i na vedlejší rezonanci kolem 73,5\,kHz. Proto se nikdy nezačíná uprostřed: rozjezd (SWEEP) i zkušební impulz začínají nad rezonancí a frekvence klesá, dokud $\theta$ poprvé neklesne na 40°; teprve pak se zapne regulátor. Tím se zaručí zachycení na správné (horní, induktivní) větvi.
+
+\paragraph{Smyčka a PDM.} Při regulaci výkonu se můstek v okně 20\,ms vypíná. Ve vypnuté části nejsou vzorky fáze, a proto se integrátor nemění a drží poslední frekvenci; po opětovném zapnutí se první milisekunda (náběh tanku) do regulace nepočítá. Smyčka tak zůstává zavěšená i při 10\,\% výkonu.
+
+\subsection{Bloky PIO v RP2040 obecně}
+PIO (Programmable I/O) je zvláštnost RP2040: malé programovatelné periferie, které obsluhují piny nezávisle na procesoru a s přesností na jeden takt. Čip má dva bloky PIO (PIO0 a PIO1). Každý blok obsahuje čtyři stavové automaty (state machines), které sdílejí paměť programu na 32 instrukcí a osm příznaků IRQ, přes které se mohou vzájemně synchronizovat.
+
+Každý stavový automat vykoná jednu instrukci za takt (s volitelnou děličkou hodin), takže časování je deterministické a nezávisí na zatížení procesoru. Má dva pracovní registry X a Y, posuvné registry pro vstup (ISR) a výstup (OSR) a se zbytkem čipu si vyměňuje data přes dvě fronty FIFO po 4 slovech (spojením obou až 8 slov jedním směrem). Instrukční sada má jen devět instrukcí: \texttt{jmp}, \texttt{wait}, \texttt{in}, \texttt{out}, \texttt{push}, \texttt{pull}, \texttt{mov}, \texttt{irq} a \texttt{set}. Navíc může každá instrukce v tomtéž taktu nastavit několik pinů (\emph{side-set}) a vložit až 31 taktů zpoždění.
+
+V tomto projektu jsou PIO použita tam, kde by softwarové řešení nebylo dost přesné nebo rychlé: v PIO0 běží generátor PWM pro polomůstek a měření času hrany komparátoru (dva stavové automaty synchronizované příznakem IRQ\,4), v PIO1 rychlá 8bitová sběrnice displeje. Procesor do nich jen zapisuje a čte slova z FIFO.
+
+\subsection{PIO program \texttt{hb\_pwm} -- generátor PWM s mrtvým časem}
+Stavový automat PIO0 generuje komplementární signály HIN a LIN pro budič (GP2, GP3) jako side-set piny, takže každá instrukce zároveň nastavuje oba výstupy. Jedna perioda má čtyři fáze: mrtvý čas, sepnutý horní tranzistor, mrtvý čas, sepnutý dolní tranzistor. Délky se zadávají jedním 32bitovým slovem ve FIFO: bity 0--11 délka HS ($N_H$), 12--23 délka LS ($N_L$), 24--31 mrtvý čas ($D$). Počet taktů je dán přesně instrukcemi programu:
+\[ T = N_H + N_L + 2D + 20 \;\text{taktů}, \qquad t_{\mathrm{dead}} = D + 7, \qquad t_{\mathrm{HS}} = N_H + 3. \]
+Při taktu 125\,MHz (dělička 1) je rozlišení periody 8\,ns, tj. kolem 79\,kHz přibližně 50\,Hz na jeden takt. Nové slovo se vybírá instrukcí \texttt{pull noblock} jednou za periodu; když jádro~1 nic nepošle, opakuje se poslední hodnota uložená v registru X. Změna frekvence se proto vždy projeví na hranici periody a nikdy nevznikne zkrácený impulz. V okamžiku sepnutí horního tranzistoru program nastaví příznak IRQ\,4, který je časovou referencí pro měření fáze.
+
+Funkce \texttt{pwm\_word()} v \texttt{heater\_ctrl.c} převádí požadovanou frekvenci, mrtvý čas (výchozí 250\,ns) a střídu na toto slovo a zpětně vrací skutečnou periodu, mrtvý čas a délku HS v taktech, které se dál používají při výpočtu fáze. Vypnutí výstupů (\texttt{outputs\_off()}) zastaví stavový automat a předá oba piny zpět obyčejnému GPIO v úrovni 0; zapnutí (\texttt{outputs\_on()}) automat restartuje, vyprázdní FIFO, skočí na začátek programu a vloží první slovo, takže první perioda začíná vždy definovaně mrtvým časem.
+
+\subsection{PIO program \texttt{phase\_timer} -- měření fáze}
+Druhý stavový automat téhož bloku PIO čeká na IRQ\,4 (sepnutí HS), pak odpočítává registr X od $2^{32}-1$ po dvou taktech a sleduje vstup komparátoru GP4 instrukcí \texttt{jmp pin}. Je-li komparátor v okamžiku sepnutí ve stavu 1, nejprve čeká na 0, takže se vždy měří až \emph{následující} náběžná hrana. Výsledek X se vloží do FIFO (spojeného na 8 položek pro příjem) bez blokování. Uplynulý čas je
+\[ t = 2\,(\lnot X) + 3 \;\text{taktů}, \]
+rozlišení je tedy 16\,ns. Za periodu vznikne jeden vzorek, tj. kolem 79 vzorků za milisekundu.
+
+\subsection{Modul \texttt{heater\_ctrl.c} -- regulace na jádře 1}\label{sec:heaterctrl}
+\paragraph{Inicializace.} \texttt{heater\_init()} běží na jádře~0 ještě před spuštěním jádra~1: alokuje spinlock, nastaví piny hradel s pull-down rezistory (výstupy jsou v nule i během resetu), nahraje oba programy do PIO0 a spustí \texttt{phase\_timer}. Generátor PWM zůstává zastavený.
+
+\paragraph{Struktura smyčky.} \texttt{heater\_core1\_entry()} běží nekonečně. Mimo milisekundový krok neustále vybírá vzorky z FIFO \texttt{phase\_timer}, aby nepřetekla. Každý vzorek nejprve přepočte na surovou fázi a vzorky nad 120° zahodí: proud bočníkem má výrazné 2. a 3. harmonické, které vytvářejí druhou falešnou hranu kolem 150° (zjištěno osciloskopem). Platné vzorky sčítá. Jednou za milisekundu pak:
+\begin{enumerate}
+\item vyzvedne povely z jádra~0 a zkopíruje konfiguraci,
+\item ze střední hodnoty vzorků spočítá fázi $\theta$,
+\item vyhodnotí hlídací podmínky (STOP, heartbeat, ztráta signálu),
+\item provede krok stavového automatu,
+\item provede ochranu proti kapacitnímu režimu a omezí frekvenci do mezí,
+\item pošle nové slovo PWM a zveřejní stav.
+\end{enumerate}
+
+\paragraph{Výpočet fáze.} Z průměrného počtu taktů $\bar{c}$ se nejprve vypočítá čas hrany měřený od průchodu základní harmonické napětí můstku nulou, tj. od středu impulzu HS mínus čtvrt periody:
+\[ t = 2\bar{c} + 3 - \tfrac{1}{2}t_{\mathrm{HS}} + \tfrac{1}{4}T, \qquad \varphi = \frac{t}{T}\cdot 360^\circ, \]
+\[ \theta = \mathrm{wrap}_{180}\!\left(\varphi - t_{\mathrm{d}} \cdot f \cdot 360^\circ + 180^\circ\cdot\mathrm{inv} - \varphi_{\mathrm{ref}}\right), \]
+kde $t_{\mathrm{d}} = 580$\,ns je změřené zpoždění komparátoru a RC filtru, inv je volitelná inverze snímače a $\varphi_{\mathrm{ref}}$ posun podle typu snímače (0° pro proud primáru).
+
+\paragraph{Stavový automat.}
+\begin{itemize}
+\item \textbf{IDLE} -- výstupy vypnuté. Povel START vynuluje čítače a přejde do NOLOAD, povel OPEN spustí ruční režim.
+\item \textbf{NOLOAD} -- zkušební impulz každých 250\,ms (popis dále). Pozná-li tyč, přechází rovnou do RUN se zachycenou frekvencí, bez rozjezdu shora.
+\item \textbf{SWEEP} -- rozjezd: frekvence klesá z $f_{\max}$ = 85\,kHz o 0,2\,\% za milisekundu, dokud $\theta$ neklesne na žádanou hodnotu 40°; pak se zachytí frekvence a přejde se do RUN. Pod $f_{\min}$ = 70\,kHz nastane porucha „resonance not found“.
+\item \textbf{RUN} -- regulace PI s PDM (popis dále).
+\item \textbf{STOPPING} -- měkké zastavení: frekvence roste o 1\,\% za milisekundu (proud klesá, tranzistory dál spínají v induktivním režimu) až na $f_{\max}$, pak se výstupy vypnou.
+\item \textbf{FAULT} -- výstupy vypnuté, text poruchy ve stavu; opustí se jen povelem RESET (tlačítko STOP).
+\item \textbf{OPEN} -- ruční režim pro oživování: pevná frekvence a střída z konfigurace, bez regulace, kapacitní stav se jen počítá.
+\end{itemize}
+
+\paragraph{Regulátor PI.} Odchylka $e = \theta - \theta_{\mathrm{set}}$ (kladná = příliš induktivní) se každou milisekundu integruje a výstup je složen z integrační a proporcionální složky:
+\[ f_{\mathrm{int}} \leftarrow f_{\mathrm{int}} - K_i\,e, \qquad f = f_{\mathrm{int}} - K_p\,e, \]
+s $K_i$ = 4\,Hz/° za ms a $K_p$ = 40\,Hz/°. Integrátor je omezen na $\langle f_{\min}, f_{\max}\rangle$. Regulátor tak sleduje pomalou změnu rezonance při ohřevu tyče a zároveň rychle reaguje na skok.
+
+\paragraph{PDM regulace výkonu.} Okno 20\,ms se dělí na zapnutou a vypnutou část; počet zapnutých milisekund je $\mathrm{round}(P_{\%}\cdot 20/100)$, nejméně 1. Při opětovném zapnutí se můstek spustí na poslední frekvenci integrátoru a první milisekunda se nevyhodnocuje (příznak \texttt{skip}), protože během náběhu tanku je fáze zkreslená. Regulátor, hlídání vyjmutí tyče i ochrana proti kapacitnímu režimu běží jen v platných zapnutých milisekundách; ve vypnuté části se integrátor nemění a čítač ztráty signálu se nezvyšuje ani nenuluje.
+
+\paragraph{Zkušební impulz a detekce tyče.} Ve stavu NOLOAD začne impulz na 81\,kHz, od druhé milisekundy klesá frekvence o 150\,Hz/ms. Jakmile $\theta \le 40^\circ$, přepne se na regulátor PI a 10\,ms se drží závěs. Celý impulz je omezen na 40\,ms. Frekvence integrátoru na konci je výsledkem; je-li nad prahem 78,5\,kHz ve dvou po sobě jdoucích impulzech, je tyč vložena. Start vždy nad oběma rezonancemi zaručí, že se závěs zachytí na horní (správné) větvi.
+
+\paragraph{Hlídání vyjmutí tyče v RUN.} Po 1\,s ustálení se uloží referenční frekvence $f_{\mathrm{ref}}$, která pak pomalu sleduje integrátor (filtr IIR s časovou konstantou kolem 2\,s), aby nevadil pomalý drift při ohřevu. Vypnutí nastane, pokud $|f_{\mathrm{ref}} - f_{\mathrm{int}}| > 250$\,Hz (rychlé vytažení) nebo $f_{\mathrm{int}} < 78{,}5 - 0{,}3$\,kHz (pomalé vytažení, hystereze 300\,Hz). Stav pak přejde do NOLOAD a první zkušební impulz přijde po 125\,ms, až tank dozní. Každá změna výkonu ustálení restartuje, protože PDM frekvenci mírně posune.
+
+\paragraph{Ochrany na jádře 1.} Ochrana proti kapacitnímu režimu: klesne-li $\theta$ pod 5°, frekvence okamžitě skočí o 5\,\% nahoru; trvá-li to 50 milisekund po sobě, nastane porucha. Žádný vzorek fáze po dobu 20\,ms při zapnutém můstku vede k poruše „no phase signal“. Heartbeat: jádro~0 v každém průchodu hlavní smyčkou volá \texttt{heater\_kick()}; je-li poslední záznam starší než 1\,s, jádro~1 výstupy vypne. Rozdíl času se počítá se znaménkem, protože jádro~0 může zapsat čas až po okamžiku, kdy si jádro~1 přečetlo aktuální čas.
+
+\subsection{Moduly \texttt{main.c} a \texttt{buttons.c} -- start, hlavní smyčka a tlačítka}
+Pořadí startu je důležité: nejprve standardní vstupy/výstupy (USB a UART0), tlačítka, pak \texttt{heater\_init()}, aby regulace dostala blok PIO0, potom spuštění jádra~1 a nakonec displej, který si vezme PIO1. Držení tlačítka STOP při zapnutí spustí kalibraci dotyku. Hlavní smyčka běží každých 15\,ms: obslouží tlačítka, servisní konzoli a displej a jednou za sekundu volitelně vypíše stav. Obsluha tlačítek je v samostatném modulu \texttt{buttons.c}: \texttt{buttons\_init()} nastaví piny jako vstupy s pull-up, \texttt{buttons\_poll()} volaná z hlavní smyčky tlačítka odrušuje dvěma stejnými vzorky po sobě a na stisk zavolá \texttt{on\_press()}, \texttt{buttons\_stop\_held()} slouží pro kalibraci při zapnutí. Akce tlačítek: START, STOP (zároveň zruší poruchu), LESS a MORE ($\pm$10\,\% výkonu v rozsahu 10--100\,\%).
+
+\subsection{Moduly \texttt{lcd.c} a \texttt{lcd.pio} -- ovladač displeje}
+Displej ILI9341 je připojen 8bitovou paralelní sběrnicí 8080 (jen zápis). Program \texttt{lcd\_par8} v PIO1 vystaví bajt na GP6--GP13 a vygeneruje zápisový impuls WR jako side-set. S děličkou 4 trvá jeden takt stavového automatu 32\,ns; zápis bajtu trvá čtyři takty (tři instrukce, jedna se zpožděním), tedy 128\,ns (přibližně 7,8\,MB/s), z toho WR je 64\,ns v nule a 64\,ns v jedničce. To s rezervou splňuje požadavky ILI9341 (cyklus zápisu min. 66\,ns, WR v nule i v jedničce min. 15\,ns) i se zpožděním oddělovače 74HC245 na shieldu. Signály RS, CS a RST ovládá procesor přímo. \texttt{lcd\_init()} provede hardwarový reset, inicializační sekvenci (formát RGB565, orientace na šířku) a smaže obrazovku. Kreslí se jen obdélníky a text bitmapovým písmem 8$\times$16 s neprůhledným pozadím, takže se hodnoty přepisují na místě bez blikání a bez nutnosti mazat. Funkce \texttt{lcd\_bus\_release()} a \texttt{lcd\_bus\_reclaim()} předávají piny sběrnice modulu dotyku.
+
+\subsection{Sběrnice 8080 k displeji}
+Paralelní rozhraní typu Intel 8080 je jednoduchá sběrnice, na které procesor vystaví celý bajt najednou a potvrdí ho strobem. Řadič ILI9341 rozlišuje dva druhy zápisu: \emph{příkaz} (číslo registru, např. 0x2A = nastavení sloupců, 0x2C = zápis do paměti obrazu) a \emph{data} (parametry příkazu nebo pixely). Displej se používá jen pro zápis; čtení z něj firmware nepotřebuje.
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}llllX@{}}\toprule
+Signál & Pin Pica & Ovládá & Aktivní & Funkce\\\midrule
+D0--D7 & GP6--GP13 & PIO1 (\texttt{out}) & -- & 8 datových bitů; jeden zápis = jeden bajt. Pixel RGB565 má 16 bitů, posílá se ve dvou zápisech (vyšší bajt první).\\
+WR & GP27 & PIO1 (side-set) & L & Zápisový strobe. Data musí být platná před náběžnou hranou WR, v tu chvíli si je řadič uloží.\\
+RS (D/C) & GP26 & GPIO & -- & Rozlišení příkaz/data: 0 = bajt je příkaz, 1 = bajt jsou data.\\
+CS & GP28 & GPIO & L & Výběr čipu. Jen v nule řadič reaguje na WR; v jedničce lze piny sdílet s dotykem.\\
+RST & GP14 & GPIO & L & Hardwarový reset řadiče (při inicializaci 20\,ms v nule, pak 150\,ms čekání).\\
+RD & -- & 3,3\,V & L & Čtecí strobe; trvale neaktivní, nečte se.\\\bottomrule
+\end{tabularx}
+\caption{Signály sběrnice 8080 mezi Picem a displejem}
+\end{table}
+
+\paragraph{Průběh zápisu jednoho bajtu.} Program \texttt{lcd\_par8} (3 instrukce, side-set = WR):
+\begin{enumerate}
+\item \texttt{out pins, 8 side 1} -- vezme 8 bitů z FIFO a vystaví je na D0--D7, WR zůstává v jedničce;
+\item \texttt{nop side 0 [1]} -- WR do nuly na 2 takty (64\,ns);
+\item \texttt{nop side 1} -- náběžná hrana WR, řadič data zachytí; data zůstávají ještě stabilní.
+\end{enumerate}
+Když je FIFO prázdné, automat stojí na instrukci \texttt{out} s WR v jedničce, takže na sběrnici nevznikne falešný zápis.
+
+\paragraph{Příkaz s daty.} Funkce \texttt{cmd()} nejprve počká, až PIO dopíše vše z FIFO, nastaví RS = 0, pošle bajt příkazu, počká na jeho odeslání a vrátí RS = 1. Následující bajty jsou data. Čekání je nutné, protože RS ovládá procesor přímo, zatímco bajty odchází z FIFO se zpožděním. Kreslení obdélníku pak vypadá takto: příkaz 0x2A s počátečním a koncovým sloupcem, 0x2B s řádky, 0x2C a za ním $w \cdot h$ pixelů po dvou bajtech; řadič si sám posouvá adresu v okně.
+
+\paragraph{Jak se kreslí.} Řadič ILI9341 má vlastní paměť obrazu (GRAM) na celých 320$\times$240 pixelů a z ní sám neustále obnovuje panel; Pico proto posílá jen to, co se mění. Řadič přitom neumí žádné kreslicí příkazy (obdélník, čára, znak) -- umí jen zapisovat barvy do zvoleného obdélníkového okna paměti. Firmware nejprve příkazy 0x2A a 0x2B nastaví okno (první a poslední sloupec a řádek) a příkaz 0x2C zahájí zápis; pak následuje proud barev, každý pixel dva bajty ve formátu RGB565 (5 bitů červená, 6 zelená, 5 modrá). Řadič si adresu posouvá sám, zleva doprava a po řádcích uvnitř okna, takže se souřadnice u jednotlivých pixelů neposílají. Pořadí (po řádcích, zleva doprava) určuje registr MADCTL (0x36), který je při inicializaci nastaven na 0xA8: prohodí osy, aby byl displej na šířku 320$\times$240, a zvolí pořadí barev.
+
+Příklad: okno $x = 10$ až $12$, $y = 10$ až $15$ má $3\times6 = 18$ pixelů. První pixel se zapíše na (10,\,10), druhý na (11,\,10), třetí na (12,\,10), čtvrtý přeskočí na začátek dalšího řádku (10,\,11) atd. až osmnáctý na (12,\,15). Pošle-li se devatenáctý, řadič podle datasheetu začne znovu od levého horního rohu \emph{okna}, tj. přepíše (10,\,10) -- nikoli (0,\,0) obrazovky. Pošle-li se pixelů méně, zbytek okna zůstane beze změny. Firmware vždy posílá přesně tolik pixelů, kolik má okno, a každé další kreslení začíná novým nastavením okna.
+\begin{itemize}
+\item \textbf{Obdélník} (\texttt{lcd\_fill\_rect}): okno $w\times h$ a $w\cdot h$-krát stejná barva.
+\item \textbf{Znak} (\texttt{lcd\_text}): okno 8$\times$16 (při zvětšení $8s\times16s$); firmware projde bitmapu písma \texttt{FONT8X16} a za každý bit pošle barvu písma nebo pozadí. Protože se kreslí i pozadí, nová hodnota přepíše starou na místě bez mazání a bez blikání.
+\item \textbf{Jeden pixel} by znamenal okno 1$\times$1, tedy 3 příkazy a 8 bajtů souřadnic kvůli 2 bajtům barvy -- proto firmware jednotlivé pixely nekreslí a vše skládá z obdélníků.
+\end{itemize}
+Při 7,8\,MB/s trvá znak 8$\times$16 (256\,B) asi 33\,µs, šestiznakové číslo ve velikosti 3 (13\,824\,B) asi 1,8\,ms a celá obrazovka (153\,600\,B) asi 20\,ms. Celá obrazovka se proto kreslí jen při přechodu mezi obrazovkami, každých 200\,ms se přepisují jen pole s hodnotami. Bajty do FIFO PIO1 vkládá jádro~0 (bez DMA); při delším zápisu čeká na volné místo ve FIFO, regulaci na jádře~1 to neovlivní.
+
+\paragraph{Sdílení s dotykem.} Odporová fólie je na shieldu připojena na stejné vodiče (část D0--D7, RS, WR, CS). Před měřením dotyku \texttt{lcd\_bus\_release()} počká na dokončení zápisů a nastaví CS = 1, takže displej změny na pinech ignoruje; po měření \texttt{lcd\_bus\_reclaim()} vrátí piny PIO a nastaví CS = 0.
+
+\subsection{Modul \texttt{touch.c} -- odporový dotyk}
+Odporová dotyková vrstva sdílí piny s datovou sběrnicí displeje. Měření proto probíhá tak, že se sběrnice uvolní, dvojice vodičů jedné vrstvy se připojí na 3,3\,V a zem a napětí druhé vrstvy se změří převodníkem ADC; proto jsou RS, WR a CS zapojeny na analogové vstupy GP26--GP28. Postupně se změří X, Y a přítlak, každá hodnota je průměrem 4 vzorků, a pak se sběrnice vrátí displeji. Modul zná dvě varianty zapojení vrstvy na shieldu a správnou pozná automaticky při prvním dotyku. Dotyk se uzná při přítlaku nad 250 a mimo okraje rozsahu ADC.
+
+Kalibrace ze tří bodů (levý horní, pravý horní, levý dolní roh) určí, zda jsou osy prohozené, a lineární převod $x = a_x r_x + b_x$, $y = a_y r_y + b_y$. Výsledek se uloží do posledního sektoru flash s magickým číslem \texttt{TCH1}. Zápis probíhá přes \texttt{flash\_safe\_execute()}, které jádro~1 na dobu zápisu pozastaví, a povoluje se jen ve stavu IDLE nebo FAULT, aby se nikdy nezastavila běžící regulace.
+
+\subsection{Modul \texttt{ui.c} -- uživatelské rozhraní}
+Obsluhuje čtyři obrazovky popsané v kapitole~\ref{sec:ui}. Statické části (popisky, tlačítka) se kreslí jen při přechodu na obrazovku, měřené hodnoty se obnovují každých 200\,ms. Dotyk se vyhodnocuje na náběžnou hranu; tlačítka $-$/+ mají po 400\,ms podržení automatické opakování po 100\,ms a v ručním režimu se po 1,5\,s zvětší krok desetkrát. Seznam parametrů nastavení obsahuje ukazatele přímo do živé konfigurace, takže změna se projeví okamžitě.
+
+\subsection{Modul \texttt{scpi.c} -- dálkové ovládání}
+Řádky z USB i z UART0 (od ESP32) přicházejí přes standardní vstup do konzole \texttt{debug.c}, která je nejprve předá parseru SCPI. Řádek se považuje za SCPI, pokud začíná \texttt{*}, obsahuje dvojtečku, končí otazníkem nebo začíná klíčovým slovem nejvyšší úrovně; středníkem lze v jednom řádku poslat více příkazů. Klíčová slova se porovnávají podle pravidel SCPI: platí krátký tvar (velká písmena, např. \texttt{MEAS}) i dlouhý tvar (\texttt{MEASure}), bez ohledu na velikost písmen. Číselné parametry konfigurace jsou v tabulce s mezemi; hodnota mimo rozsah se nezapíše a do fronty chyb (\texttt{SYST:ERR?}) se uloží kód $-222$. Příkaz \texttt{MODE OPEN|PLL} volí, zda \texttt{OUTP ON} spustí ruční režim, nebo regulaci s detekcí tyče; výchozí je OPEN kvůli oživování.
+
+\subsection{Modul \texttt{debug.c} -- servisní konzole}
+Konzole na USB slouží k oživování hardwaru. Umí nastavit libovolný pin pro kontrolu multimetrem, postupně „projít“ všemi piny displeje, otestovat zapojení přes dotykovou fólii, posílat displeji surové příkazy, zpomalit sběrnici, spustit ruční režim (\texttt{open 80 50}) a kalibraci. Během práce s piny displeje pozastaví UI, ale dál krmí heartbeat regulace.
+
+\subsection{Firmware ESP32 -- Wi-Fi most}
+ESP32 MiniKit funguje jako průhledný most mezi TCP portem 5025 a UART2 (IO16/IO17, 115\,200\,Bd). Přihlašovací údaje k Wi-Fi se zadávají jednorázově přes jeho USB konzoli a ukládají se do energeticky nezávislé paměti (Preferences), nejsou tedy součástí kódu. Po připojení se ohlásí jako \texttt{heater.local} (mDNS). Současně je povolen jen jeden klient; další dostane odpověď „busy“. Z bezpečnostních důvodů pošle most po odpojení klienta Picu příkaz \texttt{OUTP OFF}, takže výpadek Wi-Fi nebo pád programu v notebooku ohřev vypne. Bez připojeného klienta se výstup Pica zahazuje.
+
+\subsection{Ochrany -- souhrn}
+
+\begin{table}[H]\centering\small
+\begin{tabularx}{0.88\linewidth}{@{}Xl@{}}\toprule
+Událost & Reakce\\\midrule
+vyjmutí tyče (skok frekvence $>250$\,Hz nebo pokles pod 78,2\,kHz) & přechod do NOLOAD\\
+žádný signál fáze 20\,ms & porucha „no phase signal“\\
+trvalý kapacitní režim & porucha, vypnutí můstku\\
+rezonance nenalezena při rozjezdu & porucha „resonance not found“\\
+zaseknutí jádra 0 (heartbeat 1\,s) & porucha, vypnutí můstku\\
+ztráta Wi-Fi klienta & ESP32 pošle \texttt{OUTP OFF}\\\bottomrule
+\end{tabularx}
+\caption{Ochranné funkce}
+\end{table}
+
+\section{Ovládání}
+\subsection{Obrazovky dotykového displeje}\label{sec:ui}
+Displej 320$\times$240 má čtyři obrazovky: hlavní (stav a měřené hodnoty), nastavení parametrů, kalibraci dotyku a ruční režim s otevřenou smyčkou (OPEN LOOP) pro oživování. Přechody mezi nimi ukazuje obrázek~\ref{fig:uiflow}; na hlavní obrazovce se navíc mění zobrazený stav ohřevu podle stavového automatu. Snímky na obrázcích~\ref{fig:uimain} a~\ref{fig:uiother} jsou vykresleny skriptem \texttt{tools/ui\_render.py}, který používá stejné souřadnice, barvy, formáty a font jako firmware (\texttt{src/ui.c}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  scr/.style={draw,rounded corners=2pt,align=center,font=\footnotesize,minimum height=11mm,text width=30mm,fill=#1},
+  scr/.default=white, st/.style={draw,rounded corners=6pt,align=center,font=\scriptsize,minimum height=7mm,text width=16mm,fill=#1},
+  ar/.style={-latex,thick}, lb/.style={font=\scriptsize,align=center}]
+\node[scr=gray!12] (cal) at (0,0)    {\textbf{Kalibrace dotyku}\\3 křížky};
+\node[scr=blue!10] (main) at (6,0)   {\textbf{Hlavní obrazovka}\\stav, f, $\theta$, výkon};
+\node[scr=gray!12] (set) at (12,0)   {\textbf{Nastavení}\\13 parametrů};
+\node[scr=gray!12] (open) at (6,-2.6) {\textbf{OPEN LOOP}\\ruční f a střída};
+\node[font=\scriptsize,align=center] (pwr) at (0,2.1) {zapnutí napájení};
+\draw[ar] (pwr)--node[left,lb]{bez kalibrace\\nebo držen STOP}(cal);
+\draw[ar] (pwr.east)-|node[pos=0.25,above,lb]{kalibrace uložena}(main.north);
+\draw[ar] ([yshift=2mm]cal.east)--node[above,lb]{3 doteky}([yshift=2mm]main.west);
+\draw[ar] ([yshift=2mm]main.east)--node[above,lb]{SET}([yshift=2mm]set.west);
+\draw[ar] ([yshift=-2mm]set.west)--node[below,lb]{BACK}([yshift=-2mm]main.east);
+\draw[ar] (set.south)--++(0,-3.25)-|node[pos=0.25,below,lb]{CAL}(cal.south);
+\draw[ar] ([xshift=-3mm]main.south)--node[left,lb]{OPEN}([xshift=-3mm]open.north);
+\draw[ar] ([xshift=3mm]open.north)--node[right,lb]{BACK}([xshift=3mm]main.south);
+% stavy zobrazene na hlavni obrazovce
+\begin{scope}[yshift=-5.2cm]
+\node[st=white] (idle) at (0,0) {IDLE};
+\node[st=yellow!25] (nol) at (3.6,0) {NOLOAD};
+\node[st=green!20] (run) at (7.2,0) {RUN};
+\node[st=red!20] (flt) at (10.8,0) {FAULT};
+\draw[ar] ([yshift=1.5mm]idle.east)--node[above,lb]{START}([yshift=1.5mm]nol.west);
+\draw[ar] ([yshift=1.5mm]nol.east)--node[above,lb]{tyč zasunuta}([yshift=1.5mm]run.west);
+\draw[ar] ([yshift=-1.5mm]run.west)--node[below,lb]{tyč vytažena}([yshift=-1.5mm]nol.east);
+\draw[ar] (run)--node[above,lb]{porucha}(flt);
+\draw[ar] (flt.south)--++(0,-0.6)-|node[pos=0.25,below,lb]{STOP}(idle.south);
+\draw[ar] (nol.south)--++(0,-0.35)-|(idle.south);
+\draw[ar] (run.south)--++(0,-0.35)-|node[pos=0.25,above,lb]{STOP}(idle.south);
+\node[font=\scriptsize\itshape,anchor=west] at (-0.8,0.75) {stav ohřevu na hlavní obrazovce:};
+\end{scope}
+\end{tikzpicture}
+\caption{Přechody mezi obrazovkami (nahoře) a stavy ohřevu zobrazené na hlavní obrazovce (dole)}\label{fig:uiflow}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tabular}{@{}cc@{}}
+\includegraphics[width=0.46\linewidth]{ui/ui_idle.png} & \includegraphics[width=0.46\linewidth]{ui/ui_noload.png}\\
+\small (a) IDLE -- výstupy vypnuté & \small (b) NOLOAD -- čeká na tyč\\[2mm]
+\includegraphics[width=0.46\linewidth]{ui/ui_run.png} & \includegraphics[width=0.46\linewidth]{ui/ui_fault.png}\\
+\small (c) RUN -- ohřev, výkon 60\,\% & \small (d) FAULT -- text poruchy
+\end{tabular}
+\caption{Hlavní obrazovka v jednotlivých stavech ohřevu}\label{fig:uimain}
+\end{figure}
+
+Na hlavní obrazovce je velkým písmem stav (barva podle stavu), pod ním frekvence $f$, fáze $\theta$, frekvence posledního zámku (\emph{lock}), počet kapacitních událostí (\emph{cap}), sloupec nastaveného výkonu a frekvence posledního zkušebního impulzu (\emph{probe}). Tlačítka $-$/+ mění výkon po 5\,\%.
+
+\begin{figure}[H]
+\centering
+\begin{tabular}{@{}cc@{}}
+\includegraphics[width=0.46\linewidth]{ui/ui_set1.png} & \includegraphics[width=0.46\linewidth]{ui/ui_set2.png}\\
+\small (a) Nastavení -- začátek seznamu & \small (b) Nastavení -- konec seznamu\\[2mm]
+\includegraphics[width=0.46\linewidth]{ui/ui_open.png} & \includegraphics[width=0.46\linewidth]{ui/ui_cal.png}\\
+\small (c) OPEN LOOP -- ruční režim & \small (d) Kalibrace dotyku (1. ze 3 bodů)
+\end{tabular}
+\caption{Obrazovky nastavení, ručního režimu a kalibrace}\label{fig:uiother}
+\end{figure}
+
+V \textbf{nastavení} se řádek vybírá dotykem nebo UP/DOWN a hodnota mění tlačítky $-$/+ (výkon, žádaná fáze, práh detekce tyče, meze frekvence, zesílení regulátoru, mrtvý čas, kompenzace zpoždění aj.). \textbf{OPEN LOOP} slouží k oživování: frekvence a střída se nastavují ručně a displej ukazuje změřenou fázi a upozorní na kapacitní režim. \textbf{Kalibrace} se spustí automaticky, není-li v paměti flash uložena, nebo podržením STOP při zapnutí.
+
+\subsection{Tlačítka a dálkové ovládání}
+\textbf{Tlačítka:} START spustí hledání tyče a ohřev, STOP ohřev ukončí, LESS/MORE mění výkon po 10\,\%.
+
+\textbf{Wi-Fi SCPI.} Přes TCP port 5025 se posílají textové příkazy ve stylu laboratorních přístrojů:
+\begin{table}[H]\centering\small
+\begin{tabularx}{0.88\linewidth}{@{}lX@{}}\toprule
+Příkaz & Význam\\\midrule
+\texttt{*IDN?} & identifikace zařízení\\
+\texttt{MODE PLL} / \texttt{MODE OPEN} & co spustí OUTP ON: regulace s detekcí tyče / ruční režim (výchozí)\\
+\texttt{OUTP ON} / \texttt{OUTP OFF} & start / stop\\
+\texttt{MEAS:ALL?} & stav, frekvence, střída, $\theta$, surová fáze, počet vzorků, kapacitní události\\
+\texttt{MEAS:PROB?} & frekvence posledního zkušebního impulzu, $\theta$, tyč ano/ne, výkon\\
+\texttt{MEAS:FAUL?} & text poslední poruchy\\
+\texttt{CONF:POW <5--100>} & výkon v \%\\
+\texttt{CONF:PFTH <Hz>} & práh frekvence pro detekci tyče\\
+\texttt{CONF:PFHY <Hz>} & hystereze vypnutí\\\bottomrule
+\end{tabularx}
+\caption{Hlavní příkazy SCPI}
+\end{table}
+
+Pro záznam měření slouží skript \texttt{tools/wifi\_log.py}, který 10$\times$ za sekundu ukládá všechny veličiny do CSV a zároveň snímá obrazovku osciloskopu Siglent při každé změně stavu.
+
+\section{Měření a výsledky}\label{sec:mereni}
+Závěrečný test (13.~12.~2026, 57\,V naprázdno) prošel: tyč byla třikrát vyjmuta a třikrát vložena, měnič pokaždé správně přešel mezi NOLOAD a RUN, bez tyče se ani jednou sám nespustil a změna výkonu 100\,$\rightarrow$\,10\,$\rightarrow$\,100\,\% nevyvolala poruchu.
+
+\begin{table}[H]\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+Veličina & Bez tyče & S tyčí\\\midrule
+frekvence závěsu při $\theta = 40$° & 78,15\,kHz & 79,05--79,2\,kHz\\
+výsledek zkušebního impulzu & NOLOAD & RUN do 0,5\,s\\\bottomrule
+\end{tabular}
+\caption{Detekce tyče -- naměřené hodnoty}
+\end{table}
+
+\begin{itemize}
+\item Závěs drží $\theta = 40{,}0 \pm 0{,}2$° při ustáleném ohřevu.
+\item Ohřátá tyč pomalu snižuje rezonanční frekvenci a závěs ji sleduje.
+\item Rozlišení tyče jen podle $\theta$ na dvou pevných frekvencích se ukázalo jako nespolehlivé (rozdíl pod 2°), proto detekce využívá frekvenci závěsu.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{test_final.pdf}
+\caption{Závěrečný test 13.~12.~2026: frekvence závěsu v RUN (modrá), frekvence posledního zkušebního impulzu (červená) a nastavený výkon. Žluté pásy = NOLOAD po vytažení tyče (105, 124 a 141\,s); po zasunutí se ohřev sám rozjel. Změna výkonu 100\,$\rightarrow$\,10\,$\rightarrow$\,100\,\% v čase 0--100\,s nezpůsobila výpadek.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.48\linewidth]{osc_sweep.png}\hfill
+\includegraphics[width=0.48\linewidth]{osc_run.png}
+\caption{Osciloskop 13.~12.~2026. Vlevo rozjezd (sweep) -- frekvence se mění, průběhy se překrývají. Vpravo ustálený ohřev s tyčí na 79\,kHz, fáze zamčena na 40°. CH2 (fialová) výstup komparátoru PHASE, CH3 (modrá) napětí na bočníku, CH4 (zelená) napětí primáru.}
+\end{figure}
+
+\section{Omezení a možná vylepšení}
+\begin{itemize}
+\item Práh detekce tyče je kalibrovaný pro 57\,V naprázdno. Zpoždění komparátoru závisí na amplitudě proudu, takže při ${\approx}80$\,V se frekvence závěsu posune a prázdná cívka se může jevit jako zatížená.
+\item Pod rezonancí existuje druhá větev (${\approx}73{,}5$\,kHz), na kterou se závěs občas zachytil; zkušební impulz proto vždy začíná shora.
+\item Pico nemá ochranu proti zpětnému napájení přes USB a obvod neobsahuje pojistku.
+\end{itemize}
+\subsection*{Možná vylepšení hardwaru}
+Měřit fázi z napětí tanku přes dělič nebo omezit amplitudu na vstupu komparátoru, aby detekce nezávisela na napětí; přidat měření napětí sběrnice a teploty IGBT; doplnit pojistku a diodu do napájení Pica.
+
+\subsection*{Možná vylepšení firmwaru -- souběh jader a ochrana paměti}
+Povely a stav si jádra předávají pod hardwarovým spinlockem, zápis do flash pozastaví jádro~1 a periferie jsou rozděleny vlastnictvím (PIO0 a piny hradel patří jádru~1, vše ostatní jádru~0). Revize kódu přesto našla místa, která by v další verzi stálo za to ošetřit:
+\begin{itemize}
+\item \textbf{Konfigurace bez zámku.} Jádro~1 kopíruje celou strukturu \texttt{heater\_cfg\_t} každou milisekundu, zatímco jádro~0 mění jednotlivé položky. Jednotlivá hodnota se nepoškodí, ale kopie může na 1\,ms zachytit stav, kdy je změněna jen část souvisejících parametrů (např. $f_{\min}$ a $f_{\max}$). Řešení: kopírovat konfiguraci pod spinlockem nebo s počítadlem verzí.
+\item \textbf{Mazání textu poruchy} při přechodu FAULT $\rightarrow$ IDLE probíhá mimo zámek; následkem může být nanejvýš jednou prázdný text na displeji. Řešení: mazat pod zámkem.
+\item \textbf{Výpis \texttt{printf} z jádra 1.} Výstup je v Pico SDK chráněn mutexem, takže se texty nepomíchají, ale jádro~1 může čekat, než jádro~0 dokončí výpis přes USB, a regulační smyčka se tím zpozdí. Řešení: jádro~1 jen nastaví příznak a text vypíše jádro~0.
+\item \textbf{Servisní příkaz \texttt{pin}} dovolí přepnout libovolný GPIO včetně pinů hradel, které právě řídí jádro~1. Řešení: povolit jen piny displeje.
+\item \textbf{Ochrana paměti.} RP2040 má v každém jádře jednotku MPU, firmware ji však nevyužívá a nemá zapnuté hlídání zásobníku. Přetečení zásobníku jádra~1 (4\,kB) by tiše přepsalo paměť. Řešení: zapnout hlídání zásobníku volbou SDK \texttt{PICO\_USE\_STACK\_GUARDS} a případně chránit zásobníky oblastmi MPU.
+\end{itemize}
+
+\section{Závěr}
+Cíle práce byly splněny. Měnič spolehlivě sleduje rezonanci, reguluje výkon bez výpadku závěsu, pozná přítomnost tyče a lze jej ovládat i měřit na dálku přes Wi-Fi.
+
+\section{Reference}
+\begin{enumerate}[label={[\arabic*]}]
+\item Raspberry Pi Ltd.: RP2040 Datasheet, kapitola PIO: \lnk{https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf}{datasheets.raspberrypi.com}
+\item Raspberry Pi Pico C/C++ SDK: \lnk{https://www.raspberrypi.com/documentation/pico-sdk/}{raspberrypi.com/documentation/pico-sdk}
+\item Infineon: IGW25N120H3 Datasheet; 2EDL Gate Driver Datasheet
+\item Texas Instruments: LM393 Dual Comparator Datasheet
+\item Ilitek: ILI9341 TFT LCD Controller Datasheet
+\item SCPI Consortium: Standard Commands for Programmable Instruments, 1999
+\item KiCad EDA: \lnk{https://www.kicad.org}{kicad.org}
+\end{enumerate}
+
+\appendix
+\newpage
+\section{Schémata FINAL DEMO}\label{app:sch}
+Schémata jsou nakreslena v KiCadu jako hierarchický projekt \texttt{induction\_heater\_demo\_final}; kontrola ERC proběhla bez chyb.
+\newcommand{\schpage}[2]{\subsection{#2}\vfill\begin{center}\includegraphics[page=#1,angle=90,width=\linewidth,height=0.8\textheight,keepaspectratio]{../FINAL_DEMO_schemata.pdf}\end{center}\vfill}
+\schpage{1}{Blokové schéma}
+\newpage\schpage{2}{Řízení -- Pico, ESP32, displej, tlačítka}
+\newpage\schpage{3}{Budič hradel}
+\newpage\schpage{4}{Výkonový stupeň}
+\newpage\schpage{5}{Transformátor a rezonanční obvod}
+\newpage\schpage{6}{Snímání fáze}
+\end{document}

@@ -1,0 +1,14 @@
+; =============================================================================
+; lcd.pio - 8-bit 8080 write-only bus for ILI9341 (mcufriend shield)
+; out pins = D0..D7 (8 consecutive GPIOs), side-set = WR.
+; Autopull 8 bits. Idle/stall state: WR high (stall happens on "out").
+; With clkdiv 4 @125 MHz: data setup 32 ns, WR low 64 ns, WR high >= 64 ns
+; -> ~7.8 MB/s, inside ILI9341 limits (twc >= 66 ns) incl. 74HC245 delay.
+; =============================================================================
+.program lcd_par8
+.side_set 1
+.wrap_target
+    out pins, 8     side 1      ; put data, WR stays high
+    nop             side 0 [1]  ; WR low
+    nop             side 1      ; rising edge latches data (data still stable)
+.wrap
